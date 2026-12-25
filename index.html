@@ -187,7 +187,7 @@ function SplashScreen({ onEnter }) {
         transition: 'all 0.7s 0.2s cubic-bezier(0.16,1,0.3,1)',
       }}>
         <div style={{ marginBottom:6 }}>
-          <div style={{ fontSize:11, letterSpacing:'0.25em', color:'rgba(255,255,255,0.5)', marginBottom:6, fontWeight:600 }}>2026 SEASON</div>
+          <div style={{ fontSize:11, letterSpacing:'0.25em', color:'rgba(255,255,255,0.5)', marginBottom:6, fontWeight:600 }}>{new Date().getFullYear()} SEASON</div>
           <div style={{ fontSize:48, fontWeight:900, color:'#fff', lineHeight:1.05, letterSpacing:'0.04em', textShadow:'0 2px 20px rgba(0,0,0,0.6)' }}>
             小港<br/>
             <span style={{ background:'linear-gradient(90deg,#c8f53e,#e8ff80)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', filter:'drop-shadow(0 0 12px rgba(200,245,62,0.5))' }}>
@@ -367,14 +367,15 @@ function TennisApp() {
   const [sessionMonth, setSessionMonth] = useState(new Date().getMonth());
   const [editingMember, setEditingMember] = useState(null);
   const [memberSort, setMemberSort]   = useState('power');
+  const [viewYear, setViewYear]       = useState(new Date().getFullYear());
 
-  const year = new Date().getFullYear();
+  const year = viewYear;
   const weekends = generateWeekends(year);
   const todayStr = fmt(new Date());
 
   const holidayDateStrs = new Set(holidays.map(h => h.dateStr));
   const allDates = [...weekends];
-  holidays.forEach(h => { if (!allDates.find(d => fmt(d) === h.dateStr)) allDates.push(parseDate(h.dateStr)); });
+  holidays.forEach(h => { if (h.dateStr.startsWith(String(year)) && !allDates.find(d => fmt(d) === h.dateStr)) allDates.push(parseDate(h.dateStr)); });
   allDates.sort((a,b) => fmt(a).localeCompare(fmt(b)));
 
  // ── 身分識別（LINE LIFF）──
@@ -496,6 +497,12 @@ return () => clearInterval(timer);
     return { monthly, total, attended };
   }
 
+  // 跨年累計：所有已記錄場次（2026 起）中該成員出席場數，供球費分攤
+  function getCumulativeAttended(memberId) {
+    return Object.keys(sessions).filter(ds => ds <= todayStr && (sessions[ds]||[]).includes(memberId)).length;
+  }
+  const cumulativeTotalAtt = Object.keys(sessions).filter(ds => ds <= todayStr).reduce((sum,ds)=>sum+(sessions[ds]||[]).length,0);
+
   function handleSaveMember(form) {
     if (editingMember?.id) saveMembers(members.map(m => m.id===editingMember.id ? {...m,...form} : m));
     else saveMembers([...members, { id:Date.now(), ...form }]);
@@ -526,12 +533,12 @@ return () => clearInterval(timer);
     if (!boxPrice||!boxQty) return null;
     const totalCost = parseFloat(boxPrice)*parseInt(boxQty);
     if (!totalCost) return null;
-    const totalAtt = allDates.reduce((s,d)=>s+(sessions[fmt(d)]||[]).length,0);
+    const totalAtt = cumulativeTotalAtt;
     if (totalAtt===0) return null;
     const cpp = totalCost/totalAtt;
     const map = {};
     members.forEach(m=>map[m.id]=0);
-    allDates.forEach(d=>{(sessions[fmt(d)]||[]).forEach(id=>{map[id]=(map[id]||0)+cpp;});});
+    Object.keys(sessions).filter(ds=>ds<=todayStr).forEach(ds=>{(sessions[ds]||[]).forEach(id=>{map[id]=(map[id]||0)+cpp;});});
     return map;
   })();
 
@@ -622,6 +629,11 @@ return () => clearInterval(timer);
         {/* SESSIONS */}
         {tab==='sessions'&&(
           <div>
+            <div style={{ display:'flex', gap:6, marginBottom:10, alignItems:'center' }}>
+              <button onClick={()=>setViewYear(viewYear-1)} style={{ padding:'6px 12px', borderRadius:20, border:'none', cursor:'pointer', fontWeight:700, background:'#fff', color:G.dark }}>◀ {viewYear-1}</button>
+              <div style={{ flex:1, textAlign:'center', fontWeight:900, color:G.dark, fontSize:16 }}>{viewYear} 年</div>
+              <button onClick={()=>setViewYear(viewYear+1)} style={{ padding:'6px 12px', borderRadius:20, border:'none', cursor:'pointer', fontWeight:700, background:'#fff', color:G.dark }}>{viewYear+1} ▶</button>
+            </div>
             <div style={{ display:'flex', gap:6, marginBottom:14, overflowX:'auto', paddingBottom:4 }}>
               {allMonths.map(m=>(
                 <button key={m} onClick={()=>setSessionMonth(m)} style={{ flexShrink:0, padding:'6px 14px', borderRadius:20, border:'none', cursor:'pointer', fontSize:13, fontWeight:700, background:sessionMonth===m?G.dark:'#fff', color:sessionMonth===m?G.accent:G.dark, boxShadow:sessionMonth===m?'0 2px 8px rgba(0,0,0,0.2)':'0 1px 3px rgba(0,0,0,0.08)' }}>{m+1}月</button>
@@ -674,6 +686,9 @@ return () => clearInterval(timer);
         {tab==='stats'&&(
           <div>
             <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:16 }}>
+              <button onClick={()=>setViewYear(viewYear-1)} style={{ padding:'6px 10px', borderRadius:8, border:'none', cursor:'pointer', fontWeight:700, background:'#fff', color:G.dark }}>◀</button>
+              <span style={{ fontWeight:900, color:G.dark }}>{viewYear} 年</span>
+              <button onClick={()=>setViewYear(viewYear+1)} style={{ padding:'6px 10px', borderRadius:8, border:'none', cursor:'pointer', fontWeight:700, background:'#fff', color:G.dark }}>▶</button>
               <span style={{ fontSize:13, fontWeight:700, color:G.dark }}>月份：</span>
               <select value={filterMonth} onChange={e=>setFilterMonth(+e.target.value)} style={{ padding:'7px 12px', borderRadius:8, border:'2px solid #ddd', fontSize:14, fontWeight:600, color:G.dark, background:'white' }}>
                 {allMonths.map(i=><option key={i} value={i}>{i+1}月</option>)}
@@ -713,7 +728,7 @@ return () => clearInterval(timer);
                   <div style={{ marginTop:8, height:5, background:'#f0f0f0', borderRadius:3 }}>
                     <div style={{ height:'100%', width:`${mr}%`, background:barColor, borderRadius:3, transition:'width 0.4s ease' }}/>
                   </div>
-                  <div style={{ fontSize:11, color:G.muted, marginTop:4 }}>本月 {md.attended}/{md.total} 場　｜　全年 {attended}/{total} 場</div>
+                  <div style={{ fontSize:11, color:G.muted, marginTop:4 }}>本月 {md.attended}/{md.total} 場　｜　{year}年 {attended}/{total} 場　｜　跨年累計出席 {getCumulativeAttended(m.id)} 場</div>
                 </div>
               );
             })}
@@ -747,13 +762,13 @@ return () => clearInterval(timer);
                     <span style={{ fontSize:11, color:G.muted }}>合計罐數</span>
                     <span style={{ fontSize:12, fontWeight:600, color:G.muted }}>{(parseInt(boxQty)||0)*24} 罐</span>
                   </div>
-                  <div style={{ fontSize:11, color:G.muted, marginTop:8, paddingTop:8, borderTop:'1px solid #dcfce7' }}>依全年出席人次比例平均分攤</div>
+                  <div style={{ fontSize:11, color:G.muted, marginTop:8, paddingTop:8, borderTop:'1px solid #dcfce7' }}>依跨年累計出席人次（2026 起）比例平均分攤，目前累計 {cumulativeTotalAtt} 人次</div>
                 </div>
               )}
             </div>
             {costs?(
               <div>
-                <h3 style={{ fontWeight:700, color:G.dark, marginBottom:12, fontSize:15 }}>全年費用分攤</h3>
+                <h3 style={{ fontWeight:700, color:G.dark, marginBottom:12, fontSize:15 }}>跨年累計費用分攤</h3>
                 {[...members].sort((a,b)=>(costs[b.id]||0)-(costs[a.id]||0)).map((m,i)=>{
                   const c=Math.round(costs[m.id]||0);
                   const max=Math.max(...members.map(x=>costs[x.id]||0));
@@ -762,7 +777,7 @@ return () => clearInterval(timer);
                       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6 }}>
                         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
                           <div style={{ width:26, height:26, borderRadius:'50%', background:i<3?G.accent:'#eee', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:700, color:G.dark }}>{i+1}</div>
-                          <span style={{ fontWeight:700, color:G.dark, fontSize:15 }}>{m.name}</span>
+                          <span style={{ fontWeight:700, color:G.dark, fontSize:15 }}>{m.name} <span style={{ fontSize:11, color:G.muted, fontWeight:500 }}>累計出席 {getCumulativeAttended(m.id)} 場</span></span>
                         </div>
                         <span style={{ fontWeight:800, color:G.mid, fontSize:20 }}>$ {c}</span>
                       </div>
@@ -774,7 +789,7 @@ return () => clearInterval(timer);
                 })}
                 <div style={{ background:G.dark, borderRadius:12, padding:'14px 16px', marginTop:12, color:'white' }}>
                   <div style={{ display:'flex', justifyContent:'space-between' }}>
-                    <div><div style={{ fontSize:12, opacity:0.6 }}>全年總費用</div><div style={{ fontSize:24, fontWeight:800, color:G.accent }}>$ {Math.round(totalBallCost)}</div></div>
+                    <div><div style={{ fontSize:12, opacity:0.6 }}>總球費</div><div style={{ fontSize:24, fontWeight:800, color:G.accent }}>$ {Math.round(totalBallCost)}</div></div>
                     <div style={{ textAlign:'right' }}><div style={{ fontSize:12, opacity:0.6 }}>合計罐數</div><div style={{ fontSize:24, fontWeight:800, color:G.accent }}>{(parseInt(boxQty)||0)*24} 罐</div></div>
                   </div>
                 </div>
